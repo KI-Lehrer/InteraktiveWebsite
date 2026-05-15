@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Interaktive Website mit LLMs erstellen</title>
+<style>
+  :root {
+    --purple: #534AB7; --purple-light: #EEEDFE; --purple-dark: #3C3489;
+    --teal: #1D9E75; --teal-light: #E1F5EE; --teal-dark: #085041;
+    --coral: #D85A30; --coral-light: #FAECE7; --coral-dark: #993C1D;
+    --blue-light: #E6F1FB; --blue-dark: #0C447C;
+    --amber-light: #FAEEDA; --amber-dark: #633806;
+    --gray: #5F5E5A; --gray-light: #F1EFE8;
+    --text: #2C2C2A; --text-muted: #888780;
+    --bg: #ffffff; --surface: #F7F6F2;
+    --border: #D3D1C7; --radius: 10px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: var(--bg); color: var(--text); font-size: 16px; line-height: 1.7;
+  }
+
+  /* HEADER */
+  .site-header {
+    background: var(--purple); color: #fff; padding: 3rem 2rem 3.5rem;
+    text-align: center; position: relative; overflow: hidden;
+  }
+  .site-header::after {
+    content: ""; position: absolute; bottom: -1px; left: 0; right: 0; height: 40px;
+    background: var(--bg); clip-path: ellipse(55% 100% at 50% 100%);
+  }
+  .site-header h1 { font-size: clamp(1.6rem, 4vw, 2.5rem); font-weight: 700; margin-bottom: .4rem; }
+  .site-header p { font-size: 1.05rem; opacity: .85; max-width: 500px; margin: 0 auto; }
+  .pill-row { display: flex; gap: 8px; justify-content: center; margin-top: 1.2rem; flex-wrap: wrap; }
+  .pill {
+    background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.35);
+    border-radius: 20px; padding: 4px 14px; font-size: .8rem; font-weight: 600; letter-spacing: .04em;
+  }
+
+  /* LAYOUT */
+  .container { max-width: 860px; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+
+  /* TABS */
+  .tab-bar {
+    display: flex; gap: 6px; flex-wrap: wrap;
+    border-bottom: 2px solid var(--border); padding-bottom: 0; margin-bottom: 2rem;
+  }
+  .tab-btn {
+    padding: 8px 18px; border: none; background: none;
+    font-size: .88rem; font-weight: 600; color: var(--text-muted);
+    cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -2px;
+    border-radius: 6px 6px 0 0; transition: all .15s; display: flex; align-items: center; gap: 7px;
+  }
+  .tab-btn:hover { background: var(--surface); color: var(--text); }
+  .tab-btn.active { color: var(--tab-color, var(--purple)); border-bottom-color: var(--tab-color, var(--purple)); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+
+  /* PANEL */
+  .panel { display: none; }
+  .panel.active { display: block; animation: fadeIn .2s; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+  /* MODEL CARDS */
+  .model-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 2rem; }
+  .model-card {
+    border: 1.5px solid var(--border); border-radius: var(--radius);
+    padding: 1.2rem 1.3rem; background: var(--bg); transition: border-color .15s, box-shadow .15s;
+  }
+  .model-card:hover { border-color: var(--card-color); box-shadow: 0 2px 12px rgba(0,0,0,.07); }
+  .model-card-head { display: flex; align-items: center; gap: 9px; margin-bottom: .6rem; }
+  .model-card-head h3 { font-size: 1rem; font-weight: 700; }
+  .model-card p { font-size: .88rem; color: var(--text-muted); line-height: 1.55; margin-bottom: .75rem; }
+  .badge { font-size: .72rem; padding: 3px 10px; border-radius: 20px; font-weight: 600; display: inline-block; }
+
+  /* STEP LIST */
+  .step-list { display: flex; flex-direction: column; gap: 12px; }
+  .step-item {
+    border: 1px solid var(--border); border-radius: var(--radius);
+    overflow: hidden; transition: border-color .15s;
+  }
+  .step-item:hover { border-color: #B4B2A9; }
+  .step-head {
+    display: flex; align-items: center; gap: 14px;
+    padding: 14px 16px; cursor: pointer; background: var(--bg);
+    transition: background .1s;
+  }
+  .step-head:hover { background: var(--surface); }
+  .step-num {
+    width: 30px; height: 30px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: .8rem; font-weight: 700; flex-shrink: 0;
+  }
+  .step-info { flex: 1; }
+  .step-title { font-size: .95rem; font-weight: 600; }
+  .step-desc { font-size: .82rem; color: var(--text-muted); margin-top: 2px; }
+  .step-chevron { font-size: 1.1rem; color: var(--text-muted); transition: transform .2s; flex-shrink: 0; }
+  .step-item.open .step-chevron { transform: rotate(180deg); }
+  .step-body {
+    display: none; padding: 0 16px 16px 60px;
+    font-size: .88rem; line-height: 1.65; color: var(--text);
+  }
+  .step-item.open .step-body { display: block; }
+
+  /* PROMPT BOX */
+  .prompt-box {
+    background: var(--surface); border-left: 3px solid;
+    border-radius: 0 6px 6px 0; padding: 10px 14px;
+    font-family: "Courier New", monospace; font-size: .8rem;
+    line-height: 1.6; margin-top: 10px; white-space: pre-wrap; color: var(--text);
+  }
+  .prompt-label { font-size: .72rem; font-weight: 700; letter-spacing: .06em; margin-bottom: 5px; display: block; text-transform: uppercase; }
+
+  /* COMPARE TABLE */
+  .compare-wrap { overflow-x: auto; margin-bottom: 1.5rem; }
+  .compare-table { width: 100%; border-collapse: collapse; font-size: .85rem; min-width: 500px; }
+  .compare-table th, .compare-table td { padding: 9px 13px; border: 1px solid var(--border); text-align: left; }
+  .compare-table thead th { background: var(--surface); font-weight: 700; }
+  .compare-table tbody tr:hover td { background: #FAFAF8; }
+  .compare-table td:first-child { background: var(--surface); font-weight: 600; color: var(--text-muted); }
+  .check { color: var(--teal); font-weight: 700; }
+  .cross { color: var(--coral); }
+  .star { color: #BA7517; }
+
+  /* TIP BOX */
+  .tip {
+    display: flex; gap: 12px; padding: 14px 16px;
+    border-radius: var(--radius); font-size: .88rem; line-height: 1.6;
+    margin-top: 1.2rem; align-items: flex-start;
+  }
+  .tip-icon { font-size: 1.3rem; flex-shrink: 0; }
+  .tip-info { background: var(--blue-light); color: var(--blue-dark); }
+  .tip-warn { background: var(--amber-light); color: var(--amber-dark); }
+  .tip-success { background: var(--teal-light); color: var(--teal-dark); }
+
+  /* SECTION LABEL */
+  .section-label {
+    font-size: .7rem; font-weight: 700; letter-spacing: .1em;
+    text-transform: uppercase; color: var(--text-muted); margin-bottom: .75rem;
+  }
+
+  /* BULLETED LIST */
+  ul.guide-list { list-style: none; padding: 0; margin: .5rem 0 .75rem; }
+  ul.guide-list li { padding: 3px 0 3px 1.4rem; font-size: .9rem; position: relative; }
+  ul.guide-list li::before { content: "•"; position: absolute; left: 0; color: var(--text-muted); }
+
+  ol.guide-list { padding-left: 1.5rem; margin: .5rem 0 .75rem; }
+  ol.guide-list li { padding: 3px 0; font-size: .9rem; }
+
+  /* PRINT */
+  .print-btn {
+    position: fixed; bottom: 1.5rem; right: 1.5rem;
+    background: var(--purple); color: #fff; border: none;
+    border-radius: 50px; padding: 10px 20px; font-size: .85rem;
+    font-weight: 600; cursor: pointer; box-shadow: 0 4px 14px rgba(83,74,183,.35);
+    display: flex; align-items: center; gap: 6px; transition: background .15s;
+  }
+  .print-btn:hover { background: var(--purple-dark); }
+
+  @media print {
+    .print-btn, .tab-bar { display: none; }
+    .panel { display: block !important; }
+    body { font-size: 13px; }
+    .site-header { background: var(--purple) !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    @page { size: A4; margin: 2cm; }
+  }
+  @media (max-width: 600px) {
+    .site-header { padding: 2rem 1rem 1.5rem; }
+    .container { padding: 1.5rem 1rem 3rem; }
+    .step-body { padding-left: 1rem; }
+  }
+</style>
+</head>
+<body>
+
+<header class="site-header">
+  <h1>Interaktive Website mit KI erstellen</h1>
+  <p>Claude, Gemini und ChatGPT im Vergleich – Schritt für Schritt erklärt</p>
+  <div class="pill-row">
+    <span class="pill">Claude</span>
+    <span class="pill">Gemini</span>
+    <span class="pill">ChatGPT</span>
+  </div>
+</header>
+
+<div class="container">
+  <div class="tab-bar">
+    <button class="tab-btn active" style="--tab-color:var(--purple)" onclick="showTab('overview', this)">
+      <span class="dot" style="background:linear-gradient(135deg,var(--purple),var(--teal),var(--coral))"></span> Übersicht
+    </button>
+    <button class="tab-btn" style="--tab-color:var(--purple)" onclick="showTab('claude', this)">
+      <span class="dot" style="background:var(--purple)"></span> Claude
+    </button>
+    <button class="tab-btn" style="--tab-color:var(--teal)" onclick="showTab('gemini', this)">
+      <span class="dot" style="background:var(--teal)"></span> Gemini
+    </button>
+    <button class="tab-btn" style="--tab-color:var(--coral)" onclick="showTab('chatgpt', this)">
+      <span class="dot" style="background:var(--coral)"></span> ChatGPT
+    </button>
+    <button class="tab-btn" style="--tab-color:var(--gray)" onclick="showTab('compare', this)">
+      ⇄ Vergleich
+    </button>
+  </div>
+
+  <!-- OVERVIEW -->
+  <div id="panel-overview" class="panel active">
+    <div class="section-label">Welches Modell passt zu mir?</div>
+    <div class="model-grid">
+      <div class="model-card" style="--card-color:var(--purple)">
+        <div class="model-card-head">
+          <span class="dot" style="background:var(--purple)"></span>
+          <h3>Claude</h3>
+        </div>
+        <p>Ideal für sauberen HTML/CSS/JS-Code. Besonders stark bei komplexen Einzeldateien und erklärenden Kommentaren.</p>
+        <span class="badge" style="background:var(--purple-light);color:var(--purple-dark)">Empfohlen für Einsteiger</span>
+      </div>
+      <div class="model-card" style="--card-color:var(--teal)">
+        <div class="model-card-head">
+          <span class="dot" style="background:var(--teal)"></span>
+          <h3>Gemini</h3>
+        </div>
+        <p>Gut vernetzt mit Google-Diensten. Kann Dokumente, Sheets und Drive direkt einbeziehen. Stark bei Research-Aufgaben.</p>
+        <span class="badge" style="background:var(--teal-light);color:var(--teal-dark)">Google-Integration</span>
+      </div>
+      <div class="model-card" style="--card-color:var(--coral)">
+        <div class="model-card-head">
+          <span class="dot" style="background:var(--coral)"></span>
+          <h3>ChatGPT</h3>
+        </div>
+        <p>Breites Ökosystem mit vielen Plugins. Canvas-Funktion ermöglicht direktes Bearbeiten von Code im Chat.</p>
+        <span class="badge" style="background:var(--coral-light);color:var(--coral-dark)">Canvas & Plugins</span>
+      </div>
+    </div>
+
+    <div class="section-label">Grundprinzip – so geht's mit jedem Modell</div>
+    <div class="step-list">
+      <div class="step-item">
+        <div class="step-head" onclick="toggle(this)">
+          <div class="step-num" style="background:#EEEDFE;color:#3C3489">1</div>
+          <div class="step-info">
+            <div class="step-title">Idee & Anforderungen formulieren</div>
+            <div class="step-desc">Was soll die Website können? Ziel, Zielgruppe, Funktionen.</div>
+          </div>
+          <span class="step-chevron">›</span>
+        </div>
+        <div class="step-body">
+          Bevor du das LLM öffnest, schreibe folgendes auf:<br><br>
+          <ul class="guide-list">
+            <li><strong>Zweck:</strong> z.B. interaktives Quiz, Lernspiel, Informationsseite</li>
+            <li><strong>Zielgruppe:</strong> z.B. Kinder, Studierende, Fachpublikum</li>
+            <li><strong>Funktionen:</strong> z.B. Antworten auswählen, Punkte zählen, Fortschritt speichern</li>
+            <li><strong>Design:</strong> Farben, Schriftgrösse, Stil</li>
+          </ul>
+          Je präziser deine Anforderungen, desto besser der Output.
+        </div>
+      </div>
+      <div class="step-item">
+        <div class="step-head" onclick="toggle(this)">
+          <div class="step-num" style="background:#E1F5EE;color:#085041">2</div>
+          <div class="step-info">
+            <div class="step-title">Einen guten Prompt schreiben</div>
+            <div class="step-desc">Rollen, Kontext, Format und Beispiele angeben.</div>
+          </div>
+          <span class="step-chevron">›</span>
+        </div>
+        <div class="step-body">
+          Ein guter Prompt enthält:<br><br>
+          <ul class="guide-list">
+            <li><strong>Rolle:</strong> "Du bist ein erfahrener Webentwickler..."</li>
+            <li><strong>Aufgabe:</strong> Was genau soll erstellt werden?</li>
+            <li><strong>Format:</strong> "Erstelle eine einzelne HTML-Datei mit eingebettetem CSS und JS"</li>
+            <li><strong>Extras:</strong> "Nutze localStorage", "Kein Framework", "Kommentiere den Code"</li>
+          </ul>
+          <span class="prompt-label" style="color:var(--teal)">Beispiel-Prompt</span>
+          <div class="prompt-box" style="border-color:var(--teal)">Erstelle eine interaktive HTML5-Seite (eine einzige Datei, kein Framework) mit einem Quiz zum Thema [Thema] für [Zielgruppe]. 5 Fragen, Multiple Choice, Punkte anzeigen, localStorage speichern, mobilfreundlich.</div>
+        </div>
+      </div>
+      <div class="step-item">
+        <div class="step-head" onclick="toggle(this)">
+          <div class="step-num" style="background:#FAECE7;color:#993C1D">3</div>
+          <div class="step-info">
+            <div class="step-title">Code erhalten & testen</div>
+            <div class="step-desc">Output als .html speichern und im Browser öffnen.</div>
+          </div>
+          <span class="step-chevron">›</span>
+        </div>
+        <div class="step-body">
+          <ol class="guide-list">
+            <li>Kopiere den generierten HTML-Code</li>
+            <li>Öffne einen Texteditor (z.B. VS Code oder Notepad++)</li>
+            <li>Füge den Code ein und speichere als <code>index.html</code></li>
+            <li>Öffne die Datei mit dem Browser (Doppelklick)</li>
+            <li>Teste alle Funktionen durch</li>
+          </ol>
+          Funktioniert etwas nicht? Beschreibe den Fehler präzise dem LLM.
+        </div>
+      </div>
+      <div class="step-item">
+        <div class="step-head" onclick="toggle(this)">
+          <div class="step-num" style="background:#E6F1FB;color:#0C447C">4</div>
+          <div class="step-info">
+            <div class="step-title">Iterieren & verbessern</div>
+            <div class="step-desc">Fehler melden, Anpassungen verlangen, schrittweise perfektionieren.</div>
+          </div>
+          <span class="step-chevron">›</span>
+        </div>
+        <div class="step-body">
+          Im selben Chat-Verlauf kannst du gezielt verbessern:<br><br>
+          <ul class="guide-list">
+            <li>"Mache den Hintergrund heller"</li>
+            <li>"Füge einen Zurück-Button auf jeder Seite hinzu"</li>
+            <li>"Der Timer funktioniert nicht – hier ist der Fehler: [Fehlermeldung]"</li>
+          </ul>
+          Das LLM kennt den bisherigen Code und kann Änderungen präzise vornehmen.
+        </div>
+      </div>
+      <div class="step-item">
+        <div class="step-head" onclick="toggle(this)">
+          <div class="step-num" style="background:#EAF3DE;color:#27500A">5</div>
+          <div class="step-info">
+            <div class="step-title">Veröffentlichen</div>
+            <div class="step-desc">GitHub Pages, Netlify oder lokaler Server.</div>
+          </div>
+          <span class="step-chevron">›</span>
+        </div>
+        <div class="step-body">
+          Kostenlose Hosting-Optionen:<br><br>
+          <ul class="guide-list">
+            <li><strong>GitHub Pages:</strong> Gratis, einfach, ideal für Einzeldateien</li>
+            <li><strong>Netlify:</strong> Drag & Drop Upload, sofort online</li>
+            <li><strong>Lokal:</strong> Direkt die .html-Datei verteilen (USB, E-Mail, Teams)</li>
+          </ul>
+          Für einfache Projekte reicht oft die direkte HTML-Datei völlig aus.
+        </div>
+      </div>
+    </div>
+    <div class="tip tip-info">
+      <span class="tip-icon">ℹ</span>
+      <div>Klicke auf die Tabs oben, um modellspezifische Anleitungen und Prompts zu sehen.</div>
+    </div>
+  </div>
+
+  <!-- CLAUDE -->
+  <div id="panel-claude" class="panel">
+    <div class="section-label">Claude – Schritt für Schritt</div>
+    <div class="step-list">
+      <div class="step-item">
+        <div class="step-head" onclick="toggle(this)">
+          <div class="step-num" style="background:#EEEDFE;color:#3C3489">1</div>
+          <div class="step-info">
+            <div class="step-title">Artifacts aktivieren</div>
+            <div class="step-desc">Claude rendert HTML direkt im Chat – keine externe Umgebung nötig.</div>
+          </div>
+          <span class="step-chevron">›</span>
+        </div>
+        <div class="step-body">
+          Claude (claude.ai) zeigt interaktive Artefakte direkt neben dem Chat an. Der generierte Code wird live gerendert. Du kannst ihn im selben Fenster testen, ohne etwas herunterladen zu müssen.<br><br>
+          Stelle sicher, dass Artifacts in den Einstellungen aktiviert sind (Standard: aktiv).
+        </div>
+      </div>
+      <div class="step-item">
+        <div class="step-head" onclick="toggle(this)">
+          <div class="step-num" style="background:#EEEDFE;color:#3C3489">2</div>
+          <div class="step-info">
+            <div class="step-title">Prompt für Claude optimieren</div>
+            <div class="step-desc">Claude reagiert gut auf strukturierte, detaillierte Prompts.</div>
+          </div>
+          <span class="step-chevron">›</span>
+        </div>
+        <div class="step-body">
+          <span class="prompt-label" style="color:var(--purple)">Beispiel-Prompt für Claude</span>
+          <div class="prompt-box" style="border-color:var(--purple)">Erstelle eine vollständige, interaktive HTML5-Webseite (einzelne Datei, kein Framework) zum Thema [Thema].
+
+Anforderungen:
+- Visuelles Modell (z.B. SVG-Illustration)
+- 5 interaktive Aufgaben mit sofortigem Feedback
+- Punktestand und Fortschrittsbalken
+- LocalStorage für Speicherung
+- Responsiv für Mobil und Desktop
+- Druckbutton (DIN A4)
+- Saubere Kommentare im Code
+
+Erstelle die Seite als einzelne HTML-Datei.</div>
+        </div>
+      </div>
+      <div class="step-item">
+        <div class="step-head" onclick="toggle(this)">
+          <div class="step-num" style="background:#EEEDFE;color:#3C3489">3</div>
+          <div class="step-info">
+            <div class="step-title">Stärken von Claude nutzen</div>
+            <div class="step-desc">Komplexe Logik, saubere Struktur, lange Einzeldateien.</div>
+          </div>
+          <span class="step-chevron">›</span>
+        </div>
+        <div class="step-body">
+          Claude ist besonders stark bei:<br><br>
+          <ul class="guide-list">
+            <li><strong>Langen HTML-Dateien</strong> mit viel Logik in einem Rutsch</li>
+            <li><strong>localStorage-Integration</strong> (automatisches Speichern/Laden)</li>
+            <li><strong>Klaren Erklärungen</strong> was der Code tut</li>
+            <li><strong>Iterativen Anpassungen</strong> im selben Gespräch</li>
+          </ul>
+          Schwächer bei: sehr visuellen Designs ohne klare Vorgaben, komplexen Animationen.
+        </div>
+      </div>
+      <div class="step-item">
+        <div class="step-head" onclick="toggle(this)">
+          <div class="step-num" style="background:#EEEDFE;color:#3C3489">4</div>
+          <div class="step-info">
+            <div class="step-title">Fehler beheben mit Claude</div>
+            <div class="step-desc">Fehlermeldung direkt einfügen, präzise beschreiben.</div>
+          </div>
+          <span class="step-chevron">›</span>
+        </div>
+        <div class="step-body">
+          <span class="prompt-label" style="color:var(--purple)">So meldest du Fehler</span>
+          <div class="prompt-box" style="border-color:var(--purple)">Der Fortschrittsbalken zeigt nach dem 3. Klick nicht mehr korrekt an. In der Browser-Konsole steht: "TypeError: Cannot read property 'style' of null". Bitte korrigiere nur diesen Teil.</div>
+        </div>
+      </div>
+    </div>
+    <div class="tip tip-success">
+      <span class="tip-icon">✓</span>
+      <div>Claude kann sich im selben Gespräch an alle bisherigen Anforderungen erinnern und Änderungen präzise einbauen, ohne den restlichen Code zu verändern.</div>
+    </div>
+  </div>
+
+  <!-- GEMINI -->
+  <div id="panel-gemini" class="panel">
+    <div class="section-label">Gemini – Schritt für Schritt</div>
+    <div class="step-list">
+      <div class="step-item">
+        <div class="step-head" onclick="toggle(this)">
+          <div class="step-num" style="background:#E1F5EE;color:#085041">1</div>
+          <div class="step-info">
+            <div class="step-title">Gemini Advanced öffnen</div>
+            <div class="step-desc">gemini.google.com – mit Google-Konto anmelden.</div>
+          </div>
+          <span class="step-chevron">›</span>
+        </div>
+        <div class="step-body">
+          Gemini ist direkt mit deinem Google-Konto verbunden. Das Modell hat Zugriff auf:<br><br>
+          <ul class="guide-list">
+            <li><strong>Google Drive</strong> – Dokumente als Kontext einbinden</li>
+            <li><strong>Google Docs/Sheets</strong> – Inhalte direkt verarbeiten</li>
+            <li><strong>Web-Suche</strong> – aktuelle Informationen einbeziehen</li>
+          </ul>
+          Für komplexe Webseiten ist Gemini 2.0 Flash oder Gemini 1.5 Pro empfohlen.
+        </div>
+      </div>
+      <div class="step-item">
+        <div class="step-head" onclick="toggle(this)">
+          <div class="step-num" style="background:#E1F5EE;color:#085041">2</div>
+          <div class="step-info">
+            <div class="step-title">Google Drive als Kontext nutzen</div>
+            <div class="step-desc">Inhalte aus bestehenden Dokumenten direkt einbeziehen.</div>
+          </div>
+          <span class="step-chevron">›</span>
+        </div>
+        <div class="step-body">
+          <ol class="guide-list">
+            <li>Im Gemini-Chat auf das "+" klicken</li>
+            <li>"Google Drive" wählen</li>
+            <li>Gewünschtes Dokument auswählen</li>
+            <li>"Erstelle eine interaktive Website basierend auf diesem Dokument"</li>
+          </ol>
+          So kannst du bestehende Inhalte direkt in Websites umwandeln.
+        </div>
+      </div>
+      <div class="step-item">
+        <div class="step-head" onclick="toggle(this)">
+          <div class="step-num" style="background:#E1F5EE;color:#085041">3</div>
+          <div class="step-info">
+            <div class="step-title">Prompt für Gemini optimieren</div>
+            <div class="step-desc">Kontext, Dateien und klare Struktur angeben.</div>
+          </div>
+          <span class="step-chevron">›</span>
+        </div>
+        <div class="step-body">
+          <span class="prompt-label" style="color:var(--teal)">Beispiel-Prompt für Gemini</span>
+          <div class="prompt-box" style="border-color:var(--teal)">Ich möchte eine interaktive HTML-Seite zum Thema [Thema aus angehängtem Dokument] erstellen.
+
+Erstelle eine einzelne HTML-Datei mit:
+- Interaktiven Übungen aus dem Dokument
+- Benutzerfreundlichem Design (grosser Text, klare Buttons)
+- Feedback bei richtigen/falschen Antworten
+- Kein Framework, reines HTML/CSS/JS</div>
+        </div>
+      </div>
+      <div class="step-item">
+        <div class="step-head" onclick="toggle(this)">
+          <div class="step-num" style="background:#E1F5EE;color:#085041">4</div>
+          <div class="step-info">
+            <div class="step-title">Stärken & Schwächen</div>
+            <div class="step-desc">Gemini glänzt mit Google-Integration, schwächelt bei komplexer JS-Logik.</div>
+          </div>
+          <span class="step-chevron">›</span>
+        </div>
+        <div class="step-body">
+          <strong style="color:var(--teal-dark)">Stärken</strong>
+          <ul class="guide-list">
+            <li>Google-Ökosystem (Drive, Docs, Sheets)</li>
+            <li>Multimodale Eingaben (Bilder, PDFs, Dokumente)</li>
+            <li>Aktuelle Websuche direkt im Chat</li>
+          </ul>
+          <strong style="color:var(--coral-dark)">Schwächen</strong>
+          <ul class="guide-list">
+            <li>Komplexe interaktive Logik weniger zuverlässig</li>
+            <li>Längere HTML-Dateien gelegentlich unvollständig</li>
+            <li>Kein direktes Artefakt-Rendering im Chat</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="tip tip-info">
+      <span class="tip-icon">ℹ</span>
+      <div>Tipp: Mit Gemini kannst du ein Google Sheets als Datenquelle verwenden und eine Website erstellen, die automatisch Daten daraus liest.</div>
+    </div>
+  </div>
+
+  <!-- CHATGPT -->
+  <div id="panel-chatgpt" class="panel">
+    <div class="section-label">ChatGPT – Schritt für Schritt</div>
+    <div class="step-list">
+      <div class="step-item">
+        <div class="step-head" onclick="toggle(this)">
+          <div class="step-num" style="background:#FAECE7;color:#993C1D">1</div>
+          <div class="step-info">
+            <div class="step-title">Canvas-Modus aktivieren</div>
+            <div class="step-desc">ChatGPT hat einen speziellen Code-Bearbeitungsmodus.</div>
+          </div>
+          <span class="step-chevron">›</span>
+        </div>
+        <div class="step-body">
+          In ChatGPT (Plus-Abo) gibt es die "Canvas"-Funktion:<br><br>
+          <ol class="guide-list">
+            <li>Neuen Chat starten</li>
+            <li>Auf das Canvas-Icon klicken (oder "canvas" im Prompt erwähnen)</li>
+            <li>Code wird in einem geteilten Fenster angezeigt und kann direkt bearbeitet werden</li>
+          </ol>
+          Canvas ermöglicht: Inline-Kommentare, direktes Editieren, Versionierung.
+        </div>
+      </div>
+      <div class="step-item">
+        <div class="step-head" onclick="toggle(this)">
+          <div class="step-num" style="background:#FAECE7;color:#993C1D">2</div>
+          <div class="step-info">
+            <div class="step-title">Prompt für ChatGPT optimieren</div>
+            <div class="step-desc">Schrittweise Anweisungen, Canvas für Überblick nutzen.</div>
+          </div>
+          <span class="step-chevron">›</span>
+        </div>
+        <div class="step-body">
+          <span class="prompt-label" style="color:var(--coral)">Beispiel-Prompt für ChatGPT</span>
+          <div class="prompt-box" style="border-color:var(--coral)">Erstelle eine interaktive Webseite im Canvas-Modus.
+
+Thema: [Thema]
+Zielgruppe: [Zielgruppe]
+Format: Einzelne HTML-Datei
+
+Schritt 1: Zuerst nur die Grundstruktur mit Navigation
+Schritt 2: Dann die interaktiven Elemente
+Schritt 3: Zuletzt CSS-Design und Animationen
+
+Beginne mit Schritt 1.</div>
+        </div>
+      </div>
+      <div class="step-item">
+        <div class="step-head" onclick="toggle(this)">
+          <div class="step-num" style="background:#FAECE7;color:#993C1D">3</div>
+          <div class="step-info">
+            <div class="step-title">Custom GPTs & Plugins</div>
+            <div class="step-desc">Spezialisierte GPTs für verschiedene Aufgaben.</div>
+          </div>
+          <span class="step-chevron">›</span>
+        </div>
+        <div class="step-body">
+          Im GPT Store gibt es spezialisierte Modelle:<br><br>
+          <ul class="guide-list">
+            <li><strong>Code Copilot</strong> – optimiert für Webentwicklung</li>
+            <li><strong>Web Developer</strong> – HTML/CSS/JS-Spezialist</li>
+            <li><strong>Task-spezifische GPTs</strong> – auf bestimmte Anwendungsfälle trainiert</li>
+          </ul>
+          Diese Custom GPTs können bessere Ergebnisse liefern als das Basis-Modell.
+        </div>
+      </div>
+      <div class="step-item">
+        <div class="step-head" onclick="toggle(this)">
+          <div class="step-num" style="background:#FAECE7;color:#993C1D">4</div>
+          <div class="step-info">
+            <div class="step-title">Stärken & Schwächen</div>
+            <div class="step-desc">ChatGPT ist vielseitig, aber nicht immer konsistent.</div>
+          </div>
+          <span class="step-chevron">›</span>
+        </div>
+        <div class="step-body">
+          <strong style="color:var(--teal-dark)">Stärken</strong>
+          <ul class="guide-list">
+            <li>Canvas für direktes Code-Editing</li>
+            <li>Grosses Ökosystem (Custom GPTs, Plugins)</li>
+            <li>Schrittweise Generierung für grosse Projekte</li>
+            <li>DALL-E für Bildgenerierung direkt im Chat</li>
+          </ul>
+          <strong style="color:var(--coral-dark)">Schwächen</strong>
+          <ul class="guide-list">
+            <li>Kein Live-Rendering des HTML im Chat</li>
+            <li>Manchmal widersprüchliche Antworten bei langen Chats</li>
+            <li>Komplexe Logik gelegentlich fehlerhaft</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="tip tip-warn">
+      <span class="tip-icon">⚠</span>
+      <div>Bei sehr langen HTML-Dateien bricht ChatGPT manchmal mittendrin ab. Dann schreib: "Bitte fahre fort" – der Code wird ergänzt.</div>
+    </div>
+  </div>
+
+  <!-- COMPARE -->
+  <div id="panel-compare" class="panel">
+    <div class="section-label">Direktvergleich</div>
+    <div class="compare-wrap">
+      <table class="compare-table">
+        <thead>
+          <tr>
+            <th>Kriterium</th>
+            <th style="color:var(--purple-dark)">● Claude</th>
+            <th style="color:var(--teal-dark)">● Gemini</th>
+            <th style="color:var(--coral-dark)">● ChatGPT</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>HTML-Rendering</td>
+            <td><span class="check">✓</span> Live im Chat</td>
+            <td><span class="cross">✗</span> Extern öffnen</td>
+            <td><span class="cross">✗</span> Canvas (kein Preview)</td>
+          </tr>
+          <tr>
+            <td>Einzeldatei-Qualität</td>
+            <td><span class="star">★★★</span></td>
+            <td><span class="star">★★</span></td>
+            <td><span class="star">★★</span></td>
+          </tr>
+          <tr>
+            <td>Google-Integration</td>
+            <td><span class="cross">✗</span> Nein</td>
+            <td><span class="check">✓</span> Drive, Docs, Sheets</td>
+            <td><span class="cross">✗</span> Nein</td>
+          </tr>
+          <tr>
+            <td>localStorage</td>
+            <td><span class="star">★★★</span> Sehr zuverlässig</td>
+            <td><span class="star">★★</span> Oft korrekt</td>
+            <td><span class="star">★★</span> Oft korrekt</td>
+          </tr>
+          <tr>
+            <td>Iterationen</td>
+            <td>Präzise Änderungen</td>
+            <td>Gut, etwas langsamer</td>
+            <td>Canvas hilfreich</td>
+          </tr>
+          <tr>
+            <td>Gratis-Zugang</td>
+            <td>Begrenzt (claude.ai)</td>
+            <td><span class="check">✓</span> Grosszügig</td>
+            <td>Begrenzt (GPT-4o)</td>
+          </tr>
+          <tr>
+            <td>Empfohlen für</td>
+            <td>Einzeldateien, lokale Tools</td>
+            <td>Docs→Web, Research</td>
+            <td>Grosse Projekte, Schritte</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="tip tip-success">
+      <span class="tip-icon">💡</span>
+      <div><strong>Empfehlung:</strong> Für lokale HTML-Seiten mit localStorage und sauberer Struktur ist Claude die erste Wahl. Für die Umwandlung bestehender Dokumente in Websites lohnt sich Gemini. Für grosse Projekte mit vielen Schritten bietet ChatGPT Canvas die beste Übersicht.</div>
+    </div>
+  </div>
+</div>
+
+<button class="print-btn" onclick="window.print()">🖨 Drucken (A4)</button>
+
+<script>
+  function showTab(id, btn) {
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById('panel-' + id).classList.add('active');
+    btn.classList.add('active');
+    localStorage.setItem('llm-guide-tab', id);
+  }
+
+  function toggle(head) {
+    const item = head.closest('.step-item');
+    item.classList.toggle('open');
+    const chevron = head.querySelector('.step-chevron');
+    chevron.style.transform = item.classList.contains('open') ? 'rotate(90deg)' : '';
+  }
+
+  // Restore last tab
+  const saved = localStorage.getItem('llm-guide-tab');
+  if (saved) {
+    const btn = document.querySelector(`.tab-btn[onclick*="${saved}"]`);
+    if (btn) showTab(saved, btn);
+  }
+</script>
+</body>
+</html>
